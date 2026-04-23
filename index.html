@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Load Shedding Map</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+
+  <style>
+    body { margin: 0; font-family: sans-serif; }
+    #map { height: 100vh; }
+
+    .panel {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      background: white;
+      padding: 12px;
+      border-radius: 12px;
+      box-shadow: 0 0 10px rgba(0,0,0,0.2);
+    }
+
+    button {
+      margin: 5px;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+
+    .on { background: green; color: white; }
+    .off { background: red; color: white; }
+  </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div class="panel">
+  <button class="on" onclick="vote('on')">⚡ বিদ্যুৎ আছে</button>
+  <button class="off" onclick="vote('off')">❌ বিদ্যুৎ নেই</button>
+</div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script type="module">
+
+// 🔥 Firebase import
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, doc, setDoc, increment, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+// 🔑 তোমার Firebase config
+const firebaseConfig = {
+  apiKey: "AIzaSyBX0Y7V68d6jSvNatqV9cI5yka70SAnl8A",
+  authDomain: "load-map-94d4f.firebaseapp.com",
+  projectId: "load-map-94d4f",
+};
+
+// 🔥 Firebase init
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// 🗺️ Map init
+const map = L.map('map').setView([23.685, 90.3563], 7);
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png')
+.addTo(map);
+
+let userLat, userLng;
+
+// 📍 Get user location
+navigator.geolocation.getCurrentPosition((pos) => {
+  userLat = pos.coords.latitude;
+  userLng = pos.coords.longitude;
+
+  map.setView([userLat, userLng], 13);
+
+  L.marker([userLat, userLng])
+    .addTo(map)
+    .bindPopup("আপনি এখানে")
+    .openPopup();
+});
+
+// 🔘 Vote function
+window.vote = async function(status) {
+
+  if (!userLat) {
+    alert("লোকেশন আসেনি এখনো!");
+    return;
+  }
+
+  const gridId = Math.floor(userLat * 50) + "_" + Math.floor(userLng * 50);
+
+  await setDoc(doc(db, "locations", gridId), {
+    lat: userLat,
+    lng: userLng,
+    votes: {
+      [status]: increment(1)
+    },
+    time: Date.now()
+  }, { merge: true });
+
+  alert("Vote saved!");
+}
+
+// 🔄 Live update map
+onSnapshot(collection(db, "locations"), (snapshot) => {
+  snapshot.forEach(doc => {
+    const d = doc.data();
+
+    const on = d.votes?.on || 0;
+    const off = d.votes?.off || 0;
+
+    let color = "gray";
+
+    if (on > off) color = "green";
+    else if (off > on) color = "red";
+
+    L.circleMarker([d.lat, d.lng], {
+      radius: 6,
+      color: color
+    }).addTo(map);
+  });
+});
+
+</script>
+
+</body>
+</html>
